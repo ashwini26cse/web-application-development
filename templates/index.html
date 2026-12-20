@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Attendance Margin Calculator</title>
+  <meta name="description" content="Calculate your exact attendance percentage, safe bunk margin, recovery classes needed, and multi-subject semester dashboard." />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 11l3 3L22 4" />
+            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">Attendance Margin Calculator</h1>
+          <p class="brand-subtitle">Know exactly how many classes you can skip—or must attend.</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="themeToggle" class="btn btn-ghost btn-sm" type="button" aria-label="Toggle color theme">
+          <span id="themeIcon" aria-hidden="true">🌙</span>
+          <span id="themeLabel">Dark</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- Hero Quick Calculator -->
+    <section class="calc-grid" aria-label="Quick attendance calculator">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>Quick Calculator</h2>
+            <p class="muted">Enter your class counts for instant margin &amp; recovery math.</p>
+          </div>
+          <span class="pill">Exact Ratio Math</span>
+        </div>
+
+        <form id="calcForm" novalidate>
+          <div class="field-group">
+            <label for="subjectInput">Subject Name <span class="optional">(optional)</span></label>
+            <input
+              id="subjectInput"
+              name="subject"
+              type="text"
+              maxlength="80"
+              placeholder="e.g., Data Structures & Algorithms"
+              autocomplete="off"
+            />
+            <p class="field-error" id="err-subject" role="alert"></p>
+          </div>
+
+          <div class="form-row-2">
+            <div class="field-group">
+              <label for="attendedInput">Classes Attended</label>
+              <input
+                id="attendedInput"
+                name="attended"
+                type="number"
+                min="0"
+                max="{{ max_classes }}"
+                step="1"
+                value="28"
+                required
+              />
+              <p class="field-error" id="err-attended" role="alert"></p>
+            </div>
+
+            <div class="field-group">
+              <label for="totalInput">Total Classes Conducted</label>
+              <input
+                id="totalInput"
+                name="total"
+                type="number"
+                min="0"
+                max="{{ max_classes }}"
+                step="1"
+                value="34"
+                required
+              />
+              <p class="field-error" id="err-total" role="alert"></p>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <div class="label-row">
+              <label for="targetInput">Minimum Target Percentage (%)</label>
+              <span class="target-readout" id="targetReadout">{{ '%g'|format(default_target) }}%</span>
+            </div>
+            <input
+              id="targetInput"
+              name="target"
+              type="number"
+              min="1"
+              max="100"
+              step="0.5"
+              value="{{ '%g'|format(default_target) }}"
+              required
+            />
+            <div class="chip-row" role="group" aria-label="Common target percentages">
+              <button type="button" class="chip" data-target="65">65%</button>
+              <button type="button" class="chip" data-target="70">70%</button>
+              <button type="button" class="chip active" data-target="75">75%</button>
+              <button type="button" class="chip" data-target="80">80%</button>
+              <button type="button" class="chip" data-target="85">85%</button>
+              <button type="button" class="chip" data-target="90">90%</button>
+            </div>
+            <p class="field-error" id="err-target" role="alert"></p>
+          </div>
+
+          <p class="form-banner-error" id="calcGlobalError" role="alert" hidden></p>
+
+          <div class="btn-row">
+            <button type="submit" class="btn btn-primary" id="calcBtn">Calculate Margin</button>
+            <button type="button" class="btn btn-secondary" id="addToTrackerBtn">+ Save to Tracker</button>
+            <button type="button" class="btn btn-ghost" id="resetBtn">Reset</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Result Panel -->
+      <div class="card result-card" aria-live="polite">
+        <div class="result-top">
+          <div class="gauge-wrap">
+            <svg class="gauge" viewBox="0 0 160 160" aria-hidden="true">
+              <circle class="gauge-track" cx="80" cy="80" r="68" />
+              <circle class="gauge-progress" id="gaugeProgress" cx="80" cy="80" r="68" />
+            </svg>
+            <div class="gauge-center">
+              <span class="gauge-value" id="pctValue">82.35%</span>
+              <span class="gauge-sub" id="targetSub">Target: 75%</span>
+            </div>
+          </div>
+
+          <div class="result-summary">
+            <span class="status-badge status-ontrack" id="statusBadge">On Track</span>
+            <h2 class="result-headline" id="resultHeadline">You can miss 3 classes</h2>
+            <p class="result-advice" id="resultAdvice">
+              You can safely skip the next 3 classes and stay at 75.68% (above or equal to your 75% target).
+            </p>
+          </div>
+        </div>
+
+        <div class="stat-grid">
+          <div class="stat-box">
+            <span class="stat-label">Attended</span>
+            <strong class="stat-num" id="statAttended">28</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Missed</span>
+            <strong class="stat-num" id="statMissed">6</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Safe to Skip</span>
+            <strong class="stat-num text-safe" id="statCanMiss">3</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Must Attend</span>
+            <strong class="stat-num text-warn" id="statMustAttend">0</strong>
+          </div>
+        </div>
+
+        <!-- Interactive What-If Simulator -->
+        <div class="whatif-box">
+          <div class="whatif-header">
+            <h3>What-If Simulator</h3>
+            <span class="muted">Next <strong id="whatIfCount">3</strong> classes</span>
+          </div>
+          <input id="whatIfRange" type="range" min="1" max="20" value="3" aria-label="Number of upcoming classes to simulate" />
+          <div class="whatif-grid">
+            <div class="whatif-card whatif-attend">
+              <span class="whatif-label">If you attend all <span class="sim-n">3</span></span>
+              <strong id="simAttendPct">—</strong>
+              <small id="simAttendRatio">—</small>
+            </div>
+            <div class="whatif-card whatif-miss">
+              <span class="whatif-label">If you miss all <span class="sim-n">3</span></span>
+              <strong id="simMissPct">—</strong>
+              <small id="simMissRatio">—</small>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Multi-Subject Semester Tracker -->
+    <section class="card tracker-section" aria-label="Multi-subject semester tracker">
+      <div class="card-header tracker-header">
+        <div>
+          <h2>Semester Subject Tracker</h2>
+          <p class="muted">Track all your subjects in one place. Saved automatically in your browser.</p>
+        </div>
+        <div class="btn-row-compact">
+          <button type="button" class="btn btn-secondary btn-sm" id="loadSampleBtn">Load Sample Semester</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="exportCsvBtn">Export CSV</button>
+          <button type="button" class="btn btn-ghost btn-sm text-danger" id="clearAllBtn">Clear All</button>
+        </div>
+      </div>
+
+      <div class="overview-strip" id="overviewStrip">
+        <div class="overview-item">
+          <span class="muted">Overall Attendance</span>
+          <strong id="overallPct">0.00%</strong>
+        </div>
+        <div class="overview-item">
+          <span class="muted">Total Classes</span>
+          <strong id="overallFraction">0 / 0</strong>
+        </div>
+        <div class="overview-item">
+          <span class="muted">Subjects Meeting Target</span>
+          <strong class="text-safe" id="overallSafe">0</strong>
+        </div>
+        <div class="overview-item">
+          <span class="muted">Subjects At Risk</span>
+          <strong class="text-danger" id="overallRisk">0</strong>
+        </div>
+      </div>
+
+      <div class="table-wrap" id="trackerTableWrap">
+        <table class="tracker-table">
+          <thead>
+            <tr>
+              <th>Subject</th>
+              <th>Attended / Total</th>
+              <th>Attendance</th>
+              <th>Target</th>
+              <th>Margin Status</th>
+              <th>Quick Log</th>
+              <th aria-label="Actions"></th>
+            </tr>
+          </thead>
+          <tbody id="trackerBody"></tbody>
+        </table>
+      </div>
+
+      <div class="empty-state" id="emptyState">
+        <p>No subjects saved yet. Enter a subject above and click <strong>+ Save to Tracker</strong>, or load a sample semester.</p>
+      </div>
+    </section>
+
+    <!-- Formula Reference -->
+    <section class="card formula-section" aria-label="How it is calculated">
+      <h2>How Attendance Margin Is Calculated</h2>
+      <div class="formula-grid">
+        <div class="formula-card">
+          <h3>Safe Bunk Margin</h3>
+          <p class="formula-math">x = ⌊ (A − T × N) ÷ T ⌋</p>
+          <p class="muted">When your attendance is already at or above your target <code>T</code> (as a decimal, e.g., <code>0.75</code>), this is the maximum consecutive classes you can skip.</p>
+        </div>
+        <div class="formula-card">
+          <h3>Recovery Needed</h3>
+          <p class="formula-math">y = ⌈ (T × N − A) ÷ (1 − T) ⌉</p>
+          <p class="muted">When your attendance falls below target, this is the exact streak of consecutive classes you must attend without skipping to recover.</p>
+        </div>
+        <div class="formula-card">
+          <h3>Zero Rounding Bugs</h3>
+          <p class="formula-math">Exact Rational Math</p>
+          <p class="muted">Calculations use Python's <code>fractions.Fraction</code> on the server so exact boundaries like <code>75.00%</code> are never misclassified.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <p>Attendance Margin Calculator · Built with Python, Flask &amp; Vanilla JS</p>
+      <p class="muted">All tracked subjects stay private in your browser's local storage.</p>
+    </div>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script>
+    window.APP_CONFIG = {
+      defaultTarget: {{ default_target|tojson }},
+      maxClasses: {{ max_classes|tojson }}
+    };
+  </script>
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
